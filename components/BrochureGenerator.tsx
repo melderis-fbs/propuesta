@@ -86,8 +86,22 @@ Veinte años en la pyme familiar. Estructuró su propuesta de a poco y hoy casi 
 → Captación sin exposición en redes`;
 const PH_NOTA = "Construiste experiencia real durante años. El sistema para convertir eso en un negocio propio todavía no existe. Ese es exactamente el trabajo que hacemos juntos.";
 
+const STEP_OPTIONS = [
+  { value: "segunda_reunion", label: "Segunda reunión" },
+  { value: "llamada_seguimiento", label: "Llamada de seguimiento" },
+  { value: "firma_contrato", label: "Firma de contrato" },
+  { value: "pago_sena", label: "Pago de seña" },
+  { value: "otro", label: "Otro" },
+];
+
 function fmtLong(d: Date) {
   return d.toLocaleDateString("es-AR", { day: "2-digit", month: "long", year: "numeric" });
+}
+
+function fmtStepDate(dateStr: string) {
+  const d = new Date(dateStr + "T00:00:00");
+  const s = d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 type ParsedLine = { text: string; isQuote: boolean; isHighlight: boolean };
@@ -119,7 +133,10 @@ export default function BrochureGenerator() {
   const [garantia, setGarantia] = useState(true);
   const [closerName, setCloserName] = useState("");
   const [closerEmail, setCloserEmail] = useState("");
-  const [nextStep, setNextStep] = useState("");
+  const [stepType, setStepType] = useState("");
+  const [stepCustom, setStepCustom] = useState("");
+  const [stepDate, setStepDate] = useState("");
+  const [stepTime, setStepTime] = useState("");
   const [copied, setCopied] = useState(false);
 
   const [titular, setTitular] = useState("");
@@ -134,11 +151,17 @@ export default function BrochureGenerator() {
 
   const esPerso = modo === "personalizada";
   const esInter = modo === "intermedia";
-  const displayName = leadName.trim() || "[Nombre del lead]";
-  const displayCloser = closerName.trim() || "[Nombre del closer]";
-  const pagos = paymentPlan.trim() || `Inversión total ${INVERSION[plan]} — el closer completa la estructura de pago acordada.`;
-  const proximoPaso = nextStep.trim() || "El closer completa la fecha y hora del próximo paso acordado.";
+  const hasLeadName = leadName.trim().length > 0;
+  const displayName = leadName.trim();
+  const hasCloserName = closerName.trim().length > 0;
+  const displayCloser = closerName.trim();
+  const hasPagos = paymentPlan.trim().length > 0;
+  const pagos = paymentPlan.trim();
   const today = new Date();
+
+  const stepLabel = stepType === "otro" ? stepCustom.trim() : STEP_OPTIONS.find((o) => o.value === stepType)?.label || "";
+  const hasProximoPaso = Boolean(stepDate && stepLabel);
+  const stepDateTimeText = stepDate ? `${fmtStepDate(stepDate)}${stepTime ? " · " + stepTime + " hs" : ""}` : "";
 
   const dispTitular = esPerso ? (titular.trim() || PH_TITULAR) : `Tu sistema de captación funcionando en ${DURACION[plan]}.`;
   const diagBlocks = esPerso ? parseBlocks(diagnostico.trim() || PH_DIAGNOSTICO) : [];
@@ -209,7 +232,7 @@ export default function BrochureGenerator() {
   function buildPlainText() {
     const lines: string[] = [];
     lines.push("FOUNDERS BS — PROPUESTA");
-    lines.push(`Preparado para ${displayName}${esPerso && ubicacion.trim() ? " · " + ubicacion.trim() : ""} · ${fmtLong(today)}`);
+    lines.push(`${hasLeadName ? `Preparado para ${displayName}${esPerso && ubicacion.trim() ? " · " + ubicacion.trim() : ""} · ` : ""}${fmtLong(today)}`);
     lines.push("");
     lines.push(dispTitular.toUpperCase());
     lines.push("");
@@ -244,9 +267,11 @@ export default function BrochureGenerator() {
     FASES_M1.forEach((f) => lines.push(`${f.n}. ${f.title} (${f.periodo}): ${f.detail}`));
     if (plan === "M2") lines.push(`${FASE_M2_EXTRA.n}. ${FASE_M2_EXTRA.title} (${FASE_M2_EXTRA.periodo}): ${FASE_M2_EXTRA.detail}`);
     lines.push("");
-    lines.push("PLAN DE PAGOS");
-    lines.push(pagos);
-    lines.push("");
+    if (hasPagos) {
+      lines.push("PLAN DE PAGOS");
+      lines.push(pagos);
+      lines.push("");
+    }
     if (esInter) {
       lines.push("PREGUNTAS FRECUENTES");
       FAQ.forEach((f) => {
@@ -263,11 +288,14 @@ export default function BrochureGenerator() {
         lines.push("");
       });
     }
-    lines.push("PRÓXIMOS PASOS");
-    lines.push(proximoPaso);
-    lines.push("");
+    if (hasProximoPaso) {
+      lines.push("PRÓXIMOS PASOS");
+      lines.push(stepLabel);
+      lines.push(stepDateTimeText);
+      lines.push("");
+    }
     if (esPerso) {
-      lines.push(`PARA ${displayName.toUpperCase()}`);
+      lines.push(hasLeadName ? `PARA ${displayName.toUpperCase()}` : "NOTA");
       lines.push(dispNota);
       lines.push("");
     }
@@ -277,7 +305,8 @@ export default function BrochureGenerator() {
       lines.push("");
     }
     lines.push("Cualquier duda, estoy a un mensaje de distancia.");
-    lines.push(`— ${displayCloser}${closerEmail.trim() ? " · " + closerEmail.trim() : ""}`);
+    if (hasCloserName) lines.push(displayCloser);
+    if (closerEmail.trim()) lines.push(closerEmail.trim());
     return lines.join("\n");
   }
 
@@ -302,6 +331,13 @@ export default function BrochureGenerator() {
   }
 
   function handleDownloadPdf() {
+    const original = document.title;
+    document.title = `Founders BS — Propuesta${hasLeadName ? " " + displayName : ""}`.trim();
+    const restore = () => {
+      document.title = original;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
     window.print();
   }
 
@@ -333,14 +369,16 @@ export default function BrochureGenerator() {
         .fbg-panel h1 { font-family: 'Fraunces', Georgia, serif; font-size: 19px; font-weight: 600; color: #12171F; margin: 0 0 22px; }
         .fbg-field { margin-bottom: 15px; }
         .fbg-field label { display: block; font-size: 12px; font-weight: 600; color: #4B5563; margin-bottom: 6px; }
-        .fbg-field input[type="text"], .fbg-field textarea {
+        .fbg-field input[type="text"], .fbg-field input[type="date"], .fbg-field input[type="time"], .fbg-field textarea, .fbg-field select {
           width: 100%; box-sizing: border-box; border: 1px solid #E4DECE; border-radius: 8px;
           padding: 9px 10px; font-size: 13px; font-family: inherit; background: #FFFFFF; color: #12171F;
         }
-        .fbg-field input[type="text"]:focus, .fbg-field textarea:focus {
+        .fbg-field input[type="text"]:focus, .fbg-field input[type="date"]:focus, .fbg-field input[type="time"]:focus, .fbg-field textarea:focus, .fbg-field select:focus {
           outline: 2px solid #B08A3E; outline-offset: 1px; border-color: #B08A3E;
         }
         .fbg-field textarea { min-height: 54px; resize: vertical; }
+        .fbg-daterow { display: flex; gap: 10px; }
+        .fbg-daterow > div { flex: 1; }
         .fbg-field textarea.tall { min-height: 120px; }
         .fbg-modetoggle, .fbg-plantoggle { display: flex; gap: 8px; }
         .fbg-modetoggle { margin-bottom: 20px; }
@@ -384,8 +422,9 @@ export default function BrochureGenerator() {
           font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
           padding: 5px 12px; border-radius: 3px;
         }
-        .fbg-brand { font-family: 'Fraunces', Georgia, serif; font-size: 16px; font-weight: 600; color: #12171F; margin: 0; }
+        .fbg-brand { font-family: 'Fraunces', Georgia, serif; font-size: 22px; font-weight: 600; color: #12171F; margin: 0; }
         .fbg-brand-sub { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A6A2E; font-weight: 600; margin: 2px 0 14px; }
+        .fbg-watermark { position: absolute; top: 20px; right: 20px; width: 34px; height: auto; opacity: 0.08; pointer-events: none; }
         .fbg-para-line { font-size: 12.5px; color: #8A6A2E; margin: 0; }
         .fbg-rule { border: none; border-top: 1px solid #E4DECE; margin: 18px 0 32px; }
         .fbg-hola { font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: #8A6A2E; font-weight: 600; margin: 0 0 10px; }
@@ -453,14 +492,17 @@ export default function BrochureGenerator() {
 
         .fbg-proximos-box { border: 1px solid #E4DECE; border-radius: 8px; padding: 16px 18px; background: #FDFBF6; }
         .fbg-proximos-box p { margin: 0; font-size: 14px; color: #12171F; font-weight: 500; }
+        .fbg-proximos-tipo { font-size: 15px; font-weight: 600; color: #12171F; margin: 0 0 4px !important; }
+        .fbg-proximos-fecha { font-size: 13px; font-weight: 600; color: #B08A3E; margin: 0 !important; }
 
         .fbg-nota-box { background: #12171F; border-radius: 10px; padding: 24px 26px; }
         .fbg-nota-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #B08A3E; font-weight: 600; margin: 0 0 10px; }
         .fbg-nota-text { font-family: 'Fraunces', Georgia, serif; font-size: 16px; line-height: 1.55; color: #FDFBF6; margin: 0; font-style: italic; }
 
-        .fbg-footer { margin-top: 40px; padding-top: 22px; border-top: 1px solid #E4DECE; }
+        .fbg-footer { margin-top: 40px; padding-top: 22px; border-top: 1px solid #E4DECE; text-align: center; }
         .fbg-cta { font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 600; color: #12171F; margin: 0 0 8px; }
-        .fbg-signature { font-size: 13px; color: #4B5563; margin: 20px 0 0; }
+        .fbg-signature-name { font-size: 14px; font-weight: 600; color: #12171F; margin: 20px 0 0; }
+        .fbg-signature-email { font-size: 12.5px; color: #8A6A2E; margin: 3px 0 0; }
 
         @media print {
           .fbg-panel { display: none !important; }
@@ -559,8 +601,31 @@ export default function BrochureGenerator() {
         </div>
 
         <div className="fbg-field">
-          <label htmlFor="fbg-proximo">Próximo paso acordado</label>
-          <textarea id="fbg-proximo" value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder="Ej: Miércoles 3 de julio · 16 hs — sesión de seguimiento con Braian" />
+          <label htmlFor="fbg-proximo-tipo">Próximo paso</label>
+          <select id="fbg-proximo-tipo" value={stepType} onChange={(e) => setStepType(e.target.value)}>
+            <option value="">Seleccionar…</option>
+            {STEP_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+
+        {stepType === "otro" && (
+          <div className="fbg-field">
+            <label htmlFor="fbg-proximo-custom">Detalle del paso</label>
+            <input id="fbg-proximo-custom" type="text" value={stepCustom} onChange={(e) => setStepCustom(e.target.value)} placeholder="Ej: Videollamada de cierre" />
+          </div>
+        )}
+
+        <div className="fbg-field fbg-daterow">
+          <div>
+            <label htmlFor="fbg-proximo-fecha">Fecha</label>
+            <input id="fbg-proximo-fecha" type="date" value={stepDate} onChange={(e) => setStepDate(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="fbg-proximo-hora">Hora</label>
+            <input id="fbg-proximo-hora" type="time" value={stepTime} onChange={(e) => setStepTime(e.target.value)} />
+          </div>
         </div>
 
         <div className="fbg-field">
@@ -585,9 +650,11 @@ export default function BrochureGenerator() {
       <div className="fbg-preview">
         <div className="fbg-page">
           {esPerso && esBorrador && <span className="fbg-ribbon">Borrador</span>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" aria-hidden="true" className="fbg-watermark" />
           <p className="fbg-brand">Founders BS</p>
           <p className="fbg-brand-sub">Propuesta</p>
-          <p className="fbg-para-line">Preparado para {displayName}{esPerso && ubicacion.trim() ? " · " + ubicacion.trim() : ""} · {fmtLong(today)}</p>
+          <p className="fbg-para-line">{hasLeadName && `Preparado para ${displayName}${esPerso && ubicacion.trim() ? " · " + ubicacion.trim() : ""} · `}{fmtLong(today)}</p>
           <hr className="fbg-rule" />
 
           <p className="fbg-hola">Plan {plan} · {DURACION[plan]}</p>
@@ -719,10 +786,12 @@ export default function BrochureGenerator() {
             </div>
           </div>
 
-          <div className="fbg-section">
-            <p className="fbg-section-title">Plan de pagos</p>
-            <p className="fbg-pagos-box">{pagos}</p>
-          </div>
+          {hasPagos && (
+            <div className="fbg-section">
+              <p className="fbg-section-title">Plan de pagos</p>
+              <p className="fbg-pagos-box">{pagos}</p>
+            </div>
+          )}
 
           {esInter && (
             <div className="fbg-section">
@@ -754,17 +823,20 @@ export default function BrochureGenerator() {
             </div>
           )}
 
-          <div className="fbg-section">
-            <p className="fbg-section-title">Próximos pasos</p>
-            <div className="fbg-proximos-box">
-              <p>{proximoPaso}</p>
+          {hasProximoPaso && (
+            <div className="fbg-section">
+              <p className="fbg-section-title">Próximos pasos</p>
+              <div className="fbg-proximos-box">
+                <p className="fbg-proximos-tipo">{stepLabel}</p>
+                <p className="fbg-proximos-fecha">{stepDateTimeText}</p>
+              </div>
             </div>
-          </div>
+          )}
 
           {esPerso && (
             <div className="fbg-section">
               <div className="fbg-nota-box">
-                <p className="fbg-nota-label">Para {displayName}</p>
+                <p className="fbg-nota-label">{hasLeadName ? `Para ${displayName}` : "Nota"}</p>
                 <p className="fbg-nota-text">{dispNota}</p>
               </div>
             </div>
@@ -781,7 +853,8 @@ export default function BrochureGenerator() {
 
           <div className="fbg-footer">
             <p className="fbg-cta">Cualquier duda, estoy a un mensaje de distancia.</p>
-            <p className="fbg-signature">— {displayCloser}{closerEmail.trim() ? " · " + closerEmail.trim() : ""}</p>
+            {hasCloserName && <p className="fbg-signature-name">{displayCloser}</p>}
+            {closerEmail.trim() && <p className="fbg-signature-email">{closerEmail.trim()}</p>}
           </div>
         </div>
       </div>
