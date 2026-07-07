@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buildShortProposalHtml, slugify } from "@/lib/shortHtml";
 
 const INCLUYE_PRINCIPAL = [
   { title: "Acompañamiento con tu coach", detail: "Coach de negocios asignado y sesiones 1:1 ilimitadas, con canal de Telegram directo. Respuesta garantizada en menos de 24 hs, sin esperas ni intermediarios." },
@@ -341,6 +342,25 @@ export default function BrochureGenerator() {
     window.print();
   }
 
+  function handleDownloadHtml() {
+    const html = buildShortProposalHtml({
+      leadName: displayName,
+      plan: plan as "M1" | "M2",
+      pagos,
+      hasPagos,
+      garantia,
+    });
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `propuesta-${plan.toLowerCase()}${hasLeadName ? "-" + slugify(displayName) : ""}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="fbg-root">
       <style>{`
@@ -403,12 +423,14 @@ export default function BrochureGenerator() {
         .fbg-checkrow { display: flex; align-items: center; gap: 8px; }
         .fbg-checkrow label { margin: 0; font-size: 12px; font-weight: 600; color: #4B5563; }
         .fbg-btnrow { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
-        .fbg-pdfbtn, .fbg-copybtn { width: 100%; padding: 11px 0; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .fbg-pdfbtn, .fbg-copybtn, .fbg-htmlbtn { width: 100%; padding: 11px 0; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
         .fbg-pdfbtn { background: #12171F; color: #EAD9B4; }
         .fbg-pdfbtn:focus-visible { outline: 2px solid #B08A3E; outline-offset: 2px; }
         .fbg-copybtn { background: #B08A3E; color: #FBF9F3; }
         .fbg-copybtn:focus-visible { outline: 2px solid #12171F; outline-offset: 2px; }
         .fbg-copybtn.copied { background: #4F7A52; color: #FFFFFF; }
+        .fbg-htmlbtn { background: #FFFFFF; color: #12171F; border: 1px solid #E4DECE !important; }
+        .fbg-htmlbtn:focus-visible { outline: 2px solid #B08A3E; outline-offset: 2px; }
         .fbg-hint { font-size: 11px; color: #8A6A2E; margin: 8px 0 0; line-height: 1.5; }
 
         .fbg-preview { flex: 1; background: #E4DECE; padding: 28px; box-sizing: border-box; overflow-y: auto; }
@@ -643,8 +665,10 @@ export default function BrochureGenerator() {
           <button type="button" className={"fbg-copybtn" + (copied ? " copied" : "")} onClick={handleCopy}>
             {copied ? "Copiado" : "Copiar como texto"}
           </button>
+          <button type="button" className="fbg-htmlbtn" onClick={handleDownloadHtml}>Descargar HTML (landing)</button>
         </div>
         <p className="fbg-hint">"Descargar PDF" abre el diálogo de impresión — elegí "Guardar como PDF" como destino.</p>
+        <p className="fbg-hint">"Descargar HTML" genera una página lista para subir a Netlify (arrastrala a app.netlify.com/drop). Usa nombre, plan de pagos y garantía cargados arriba.</p>
       </div>
 
       <div className="fbg-preview">
